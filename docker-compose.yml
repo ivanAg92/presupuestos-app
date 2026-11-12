@@ -1,0 +1,109 @@
+services:
+
+  postgres:
+    image: postgres:16
+    container_name: presupuestos-postgres
+    restart: unless-stopped
+    environment:
+      # POSTGRES_DB crea la PRIMERA base de datos (usuarios_db) automaticamente. La segunda
+      # (presupuestos_db) la crea el script de abajo, montado en docker-entrypoint-initdb.d.
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      PRESUPUESTOS_DB_NAME: ${PRESUPUESTOS_DB_NAME}
+      TRANSACCIONES_DB_NAME: ${TRANSACCIONES_DB_NAME}
+    ports:
+      - "${DB_PORT}:5432"
+    volumes:
+      # Volumen nombrado: los datos de Postgres persisten entre reinicios/recreaciones del contenedor.
+      - postgres_data:/var/lib/postgresql/data
+      # Scripts de inicializacion: SOLO corren la primera vez que el volumen esta vacio.
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  usuarios-service:
+    build:
+      context: ./usuarios-service
+    container_name: usuarios-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Mismos valores que usa el contenedor de Postgres (via el .env compartido),
+      # salvo DB_HOST, que dentro de la red de docker compose es el nombre del servicio.
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS}
+      # Origen del frontend (React/Vite), para CORS.
+      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN}
+      SERVER_PORT: 8080
+    ports:
+      - "${SERVER_PORT}:8080"
+    volumes:
+      # Los logs quedan tambien accesibles desde el host, fuera del contenedor.
+      - ./usuarios-service/logs:/app/logs
+
+  presupuestos-service:
+    build:
+      context: ./presupuestos-service
+    container_name: presupuestos-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      # Base de datos separada de usuarios_db, en el mismo servidor Postgres.
+      DB_NAME: ${PRESUPUESTOS_DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      # Mismo secreto que usuarios-service: valida JWT localmente, nunca lo llama por red.
+      JWT_SECRET: ${JWT_SECRET}
+      # Nombre del contenedor + puerto interno (mismo patron que DB_HOST/DB_PORT de arriba:
+      # direccionamiento interno de la red de docker compose, no pasa por .env).
+      TRANSACCIONES_SERVICE_URL: http://transacciones-service:8080
+      # Origen del frontend (React/Vite), para CORS.
+      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN}
+      SERVER_PORT: 8080
+    ports:
+      - "${PRESUPUESTOS_SERVER_PORT}:8080"
+    volumes:
+      - ./presupuestos-service/logs:/app/logs
+
+  transacciones-service:
+    build:
+      context: ./transacciones-service
+    container_name: transacciones-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      # Base de datos separada de usuarios_db/presupuestos_db, en el mismo servidor Postgres.
+      DB_NAME: ${TRANSACCIONES_DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      # Mismo secreto que usuarios-service y presupuestos-service: valida JWT localmente.
+      JWT_SECRET: ${JWT_SECRET}
+      # Origen del frontend (React/Vite), para CORS.
+      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN}
+      SERVER_PORT: 8080
+    ports:
+      - "${TRANSACCIONES_SERVER_PORT}:8080"
+    volumes:
+      - ./transacciones-service/logs:/app/logs
+
+volumes:
+  postgres_data:

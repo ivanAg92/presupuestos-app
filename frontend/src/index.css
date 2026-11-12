@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-track: var(--track);
+}
+
+:root {
+  --bg: #F6F8F6;
+  --surface: #FFFFFF;
+  --border: #E6EAE6;
+  --ink: #10231A;
+  --ink-muted: #657268;
+  --accent: #16A34A;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #DCFCE7;
+  --danger: #DC2626;
+  --danger-soft: #FEE2E2;
+  --warning: #D97706;
+  --track: #EEF2EE;
+}
+
+.dark {
+  --bg: #0B0F0D;
+  --surface: #121915;
+  --border: #223028;
+  --ink: #F3F6F3;
+  --ink-muted: #92A298;
+  --accent: #34D399;
+  --accent-ink: #07130D;
+  --accent-soft: #163826;
+  --danger: #F87171;
+  --danger-soft: #3A1518;
+  --warning: #FBBF24;
+  --track: #1C2520;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
