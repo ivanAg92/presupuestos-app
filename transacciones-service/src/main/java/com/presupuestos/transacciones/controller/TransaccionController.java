@@ -2,12 +2,15 @@ package com.presupuestos.transacciones.controller;
 
 import com.presupuestos.transacciones.dto.ActualizarTransaccionRequest;
 import com.presupuestos.transacciones.dto.TotalGastadoResponse;
+import com.presupuestos.transacciones.dto.TotalPorCategoriaResponse;
 import com.presupuestos.transacciones.dto.TransaccionRequest;
 import com.presupuestos.transacciones.dto.TransaccionResponse;
+import com.presupuestos.transacciones.entity.TipoTransaccion;
 import com.presupuestos.transacciones.entity.Transaccion;
 import com.presupuestos.transacciones.service.TransaccionService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -72,10 +76,24 @@ public class TransaccionController {
     public ResponseEntity<TotalGastadoResponse> totalGastado(
             @AuthenticationPrincipal Long usuarioId,
             @RequestParam String categoria,
-            @RequestParam Integer mes,
-            @RequestParam Integer anio
+            @RequestParam(required = false) Integer mes,
+            @RequestParam(required = false) Integer anio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin
     ) {
-        BigDecimal totalGastado = transaccionService.calcularTotalGastado(usuarioId, categoria, mes, anio);
+        BigDecimal totalGastado = transaccionService.calcularTotalGastado(
+                usuarioId, categoria, mes, anio, fechaInicio, fechaFin
+        );
         return ResponseEntity.ok(new TotalGastadoResponse(totalGastado));
+    }
+
+    @GetMapping("/total-por-categoria")
+    public ResponseEntity<TotalPorCategoriaResponse> totalPorCategoria(
+            @AuthenticationPrincipal Long usuarioId,
+            @RequestParam String categoria,
+            @RequestParam TipoTransaccion tipo
+    ) {
+        BigDecimal total = transaccionService.calcularTotalPorCategoria(usuarioId, categoria, tipo);
+        return ResponseEntity.ok(new TotalPorCategoriaResponse(total));
     }
 }
