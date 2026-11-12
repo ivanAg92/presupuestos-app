@@ -9,8 +9,10 @@ public interface PresupuestoRepository extends JpaRepository<Presupuesto, Long> 
 
     List<Presupuesto> findByUsuarioId(Long usuarioId);
 
-    boolean existsByUsuarioIdAndNombreCategoriaAndMesAndAnio(
-            Long usuarioId, String nombreCategoria, Integer mes, Integer anio
-    );
+    /**
+     * Candidatos para el chequeo de traslape: todos los presupuestos de esa categoria para
+     * ese usuario, sin importar la periodicidad (la comparacion de rangos es generica).
+     */
+    List<Presupuesto> findByUsuarioIdAndNombreCategoria(Long usuarioId, String nombreCategoria);
 
 }

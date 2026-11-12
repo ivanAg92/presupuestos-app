@@ -12,6 +12,7 @@ import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
 
 /**
  * Cliente HTTP hacia transacciones-service. Sin autenticacion servicio-a-servicio propia:
@@ -30,6 +31,8 @@ public class TransaccionesClient {
 
     private static final String PATH_TOTAL_GASTADO =
             "/api/transacciones/total-gastado?categoria={categoria}&mes={mes}&anio={anio}";
+    private static final String PATH_TOTAL_GASTADO_POR_RANGO =
+            "/api/transacciones/total-gastado?categoria={categoria}&fechaInicio={fechaInicio}&fechaFin={fechaFin}";
 
     private final RestTemplate restTemplate;
     private final String transaccionesServiceUrl;
@@ -71,6 +74,40 @@ public class TransaccionesClient {
                     "No se pudo obtener el total gastado desde transacciones-service "
                             + "(categoria={}, mes={}, anio={}): {}: {}",
                     categoria, mes, anio, ex.getClass().getSimpleName(), ex.getMessage()
+            );
+            return null;
+        }
+    }
+
+    /**
+     * Igual que obtenerTotalGastado, pero para presupuestos con periodicidad no mensual
+     * (QUINCENAL/PERSONALIZADO): usa el modo por rango de fechas que transacciones-service
+     * acepta como alternativa a mes/anio en el mismo endpoint.
+     */
+    public BigDecimal obtenerTotalGastadoPorRango(
+            String categoria, LocalDate fechaInicio, LocalDate fechaFin, String authorizationHeader
+    ) {
+        String url = transaccionesServiceUrl + PATH_TOTAL_GASTADO_POR_RANGO;
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, authorizationHeader);
+        HttpEntity<Void> requestEntity = new HttpEntity<>(headers);
+
+        try {
+            TotalGastadoResponse response = restTemplate.exchange(
+                    url, HttpMethod.GET, requestEntity, TotalGastadoResponse.class, categoria, fechaInicio, fechaFin
+            ).getBody();
+
+            if (response == null) {
+                log.warn("transacciones-service devolvio un body vacio en {}", url);
+                return null;
+            }
+            return response.getTotalGastado();
+        } catch (Exception ex) {
+            log.warn(
+                    "No se pudo obtener el total gastado por rango desde transacciones-service "
+                            + "(categoria={}, fechaInicio={}, fechaFin={}): {}: {}",
+                    categoria, fechaInicio, fechaFin, ex.getClass().getSimpleName(), ex.getMessage()
             );
             return null;
         }

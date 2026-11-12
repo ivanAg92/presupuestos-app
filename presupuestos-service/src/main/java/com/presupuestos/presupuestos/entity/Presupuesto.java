@@ -63,14 +63,6 @@ public class Presupuesto {
     public Presupuesto() {
     }
 
-    public Presupuesto(Long usuarioId, String nombreCategoria, BigDecimal montoLimiteMensual, Integer mes, Integer anio) {
-        this.usuarioId = usuarioId;
-        this.nombreCategoria = nombreCategoria;
-        this.montoLimiteMensual = montoLimiteMensual;
-        this.mes = mes;
-        this.anio = anio;
-    }
-
     @PrePersist
     protected void alPersistir() {
         this.fechaCreacion = LocalDateTime.now();

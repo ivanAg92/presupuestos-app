@@ -1,13 +1,19 @@
 package com.presupuestos.presupuestos.dto;
 
+import com.presupuestos.presupuestos.entity.Periodicidad;
 import com.presupuestos.presupuestos.entity.Presupuesto;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 public class ResumenPresupuestoResponse {
 
     private Long presupuestoId;
     private String nombreCategoria;
+    private Periodicidad periodicidad;
+    private LocalDate fechaInicio;
+    private LocalDate fechaFin;
+    // Solo poblados cuando periodicidad = MENSUAL (null para QUINCENAL/PERSONALIZADO).
     private Integer mes;
     private Integer anio;
     private BigDecimal montoLimiteMensual;
@@ -31,6 +37,9 @@ public class ResumenPresupuestoResponse {
         ResumenPresupuestoResponse response = new ResumenPresupuestoResponse();
         response.presupuestoId = presupuesto.getId();
         response.nombreCategoria = presupuesto.getNombreCategoria();
+        response.periodicidad = presupuesto.getPeriodicidad();
+        response.fechaInicio = presupuesto.getFechaInicio();
+        response.fechaFin = presupuesto.getFechaFin();
         response.mes = presupuesto.getMes();
         response.anio = presupuesto.getAnio();
         response.montoLimiteMensual = presupuesto.getMontoLimiteMensual();
@@ -64,6 +73,30 @@ public class ResumenPresupuestoResponse {
 
     public void setNombreCategoria(String nombreCategoria) {
         this.nombreCategoria = nombreCategoria;
+    }
+
+    public Periodicidad getPeriodicidad() {
+        return periodicidad;
+    }
+
+    public void setPeriodicidad(Periodicidad periodicidad) {
+        this.periodicidad = periodicidad;
+    }
+
+    public LocalDate getFechaInicio() {
+        return fechaInicio;
+    }
+
+    public void setFechaInicio(LocalDate fechaInicio) {
+        this.fechaInicio = fechaInicio;
+    }
+
+    public LocalDate getFechaFin() {
+        return fechaFin;
+    }
+
+    public void setFechaFin(LocalDate fechaFin) {
+        this.fechaFin = fechaFin;
     }
 
     public Integer getMes() {
