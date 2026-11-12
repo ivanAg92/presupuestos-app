@@ -8,10 +8,12 @@ import com.presupuestos.presupuestos.entity.Periodicidad;
 import com.presupuestos.presupuestos.entity.Presupuesto;
 import com.presupuestos.presupuestos.exception.AccesoDenegadoException;
 import com.presupuestos.presupuestos.exception.DatosPresupuestoInvalidosException;
+import com.presupuestos.presupuestos.exception.NombreEnConflictoException;
 import com.presupuestos.presupuestos.exception.PresupuestoDuplicadoException;
 import com.presupuestos.presupuestos.exception.PresupuestoNoEncontradoException;
 import com.presupuestos.presupuestos.periodo.CalculadoraPeriodo;
 import com.presupuestos.presupuestos.periodo.RangoFechas;
+import com.presupuestos.presupuestos.repository.MetaAhorroRepository;
 import com.presupuestos.presupuestos.repository.PresupuestoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,18 +26,35 @@ import java.util.List;
 public class PresupuestoService {
 
     private final PresupuestoRepository presupuestoRepository;
+    private final MetaAhorroRepository metaAhorroRepository;
     private final TransaccionesClient transaccionesClient;
     // CalculadoraPeriodo es una clase pura (sin dependencias de Spring, ver su propio
     // Javadoc): se instancia directo, no hace falta registrarla como bean.
     private final CalculadoraPeriodo calculadoraPeriodo = new CalculadoraPeriodo();
 
-    public PresupuestoService(PresupuestoRepository presupuestoRepository, TransaccionesClient transaccionesClient) {
+    public PresupuestoService(
+            PresupuestoRepository presupuestoRepository,
+            MetaAhorroRepository metaAhorroRepository,
+            TransaccionesClient transaccionesClient
+    ) {
         this.presupuestoRepository = presupuestoRepository;
+        this.metaAhorroRepository = metaAhorroRepository;
         this.transaccionesClient = transaccionesClient;
     }
 
     @Transactional
     public Presupuesto crear(Long usuarioId, PresupuestoRequest request) {
+        // No puede llamarse igual (sin distinguir mayusculas) que una meta de ahorro ya
+        // existente del mismo usuario. El chequeo inverso (en MetaAhorroService.crear) usa
+        // la misma logica contra este repositorio. actualizar() no necesita este chequeo:
+        // nombreCategoria es inmutable ahi, nunca se puede introducir una colision nueva.
+        if (metaAhorroRepository.existsByUsuarioIdAndNombreIgnoreCase(usuarioId, request.getNombreCategoria())) {
+            throw new NombreEnConflictoException(
+                    "Ya existe una meta de ahorro llamada '" + request.getNombreCategoria()
+                            + "'; no se puede usar el mismo nombre para un presupuesto"
+            );
+        }
+
         // Compatibilidad: si el cliente no manda periodicidad, se trata como MENSUAL.
         Periodicidad periodicidad = request.getPeriodicidad() != null
                 ? request.getPeriodicidad()
@@ -205,7 +224,7 @@ public class PresupuestoService {
                 .orElseThrow(() -> new PresupuestoNoEncontradoException(id));
 
         if (!presupuesto.getUsuarioId().equals(usuarioId)) {
-            throw new AccesoDenegadoException();
+            throw new AccesoDenegadoException("El presupuesto no pertenece al usuario autenticado");
         }
 
         return presupuesto;

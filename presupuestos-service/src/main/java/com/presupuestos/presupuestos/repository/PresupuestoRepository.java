@@ -15,4 +15,10 @@ public interface PresupuestoRepository extends JpaRepository<Presupuesto, Long> 
      */
     List<Presupuesto> findByUsuarioIdAndNombreCategoria(Long usuarioId, String nombreCategoria);
 
+    /**
+     * Para el chequeo cruzado de nombres con MetaAhorro (una meta no puede llamarse igual,
+     * sin distinguir mayusculas, que una categoria de presupuesto del mismo usuario).
+     */
+    boolean existsByUsuarioIdAndNombreCategoriaIgnoreCase(Long usuarioId, String nombreCategoria);
+
 }
