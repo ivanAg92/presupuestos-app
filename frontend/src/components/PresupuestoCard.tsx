@@ -6,14 +6,44 @@ import {
   type PresupuestoResponse,
   type ResumenPresupuestoResponse,
 } from '../api/presupuestosApi'
-
-const NOMBRES_MES = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
-]
+import { capitalizar, MESES_ABREV, parsearFechaLocal } from '../utils/fecha'
 
 function formatearMonto(monto: number): string {
   return monto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+/**
+ * MENSUAL usa mes/anio directo (fechaInicio/fechaFin existen igual, pero mes/anio son
+ * mas directos y ya vienen listos). QUINCENAL y PERSONALIZADO no tienen mes/anio (son
+ * null en la respuesta), asi que se derivan de fechaInicio/fechaFin.
+ *
+ * Para QUINCENAL, el backend no devuelve "que numero de quincena fue" -- se infiere del
+ * dia de fechaInicio: la quincena 1 siempre arranca el dia 1, la 2 siempre el dia 16
+ * (ver CalculadoraPeriodo.calcularRangoQuincenal en el backend).
+ */
+function formatearPeriodo(presupuesto: PresupuestoResponse): string {
+  const { periodicidad, fechaInicio, fechaFin, mes, anio } = presupuesto
+
+  if (periodicidad === 'MENSUAL' && mes !== null && anio !== null) {
+    return `${capitalizar(MESES_ABREV[mes - 1])} ${anio}`
+  }
+
+  const inicio = parsearFechaLocal(fechaInicio)
+  const fin = parsearFechaLocal(fechaFin)
+
+  if (periodicidad === 'QUINCENAL') {
+    const numeroQuincena = inicio.dia === 1 ? 1 : 2
+    return `${numeroQuincena}ª quincena ${MESES_ABREV[inicio.mes - 1]} ${inicio.anio}`
+  }
+
+  // PERSONALIZADO: el formato se acorta cuando inicio y fin comparten mes/anio.
+  if (inicio.mes === fin.mes && inicio.anio === fin.anio) {
+    return `${inicio.dia}–${fin.dia} ${MESES_ABREV[fin.mes - 1]} ${fin.anio}`
+  }
+  if (inicio.anio === fin.anio) {
+    return `${inicio.dia} ${MESES_ABREV[inicio.mes - 1]} – ${fin.dia} ${MESES_ABREV[fin.mes - 1]} ${fin.anio}`
+  }
+  return `${inicio.dia} ${MESES_ABREV[inicio.mes - 1]} ${inicio.anio} – ${fin.dia} ${MESES_ABREV[fin.mes - 1]} ${fin.anio}`
 }
 
 interface Props {
@@ -98,9 +128,7 @@ export function PresupuestoCard({ presupuesto, token, onCambio }: Props) {
     <li className="rounded-[20px] border border-border bg-surface p-4 shadow-sm">
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-xs text-ink-muted">
-            {NOMBRES_MES[presupuesto.mes - 1]} {presupuesto.anio}
-          </p>
+          <p className="text-xs text-ink-muted">{formatearPeriodo(presupuesto)}</p>
           <p className="mt-1 text-lg font-bold text-ink">{presupuesto.nombreCategoria}</p>
         </div>
         <button
