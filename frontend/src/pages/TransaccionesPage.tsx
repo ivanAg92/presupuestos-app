@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { listarPresupuestos } from '../api/presupuestosApi'
+import { listarMetas } from '../api/metasApi'
 import {
   actualizarTransaccion,
   crearTransaccion,
@@ -48,6 +49,12 @@ export function TransaccionesPage() {
   const [categorias, setCategorias] = useState<string[]>([])
   const [cargandoCategorias, setCargandoCategorias] = useState(true)
 
+  // Nombres de metas de ahorro (solo para el chequeo de abajo, nunca se muestran en el
+  // combo): un GASTO con esta categoria le baja el acumulado a una meta sin pasar por
+  // la validacion de saldo de POST /api/metas/{id}/retiros, asi que esta pantalla lo
+  // bloquea y manda al usuario a usar "Retirar" en Metas.
+  const [nombresMetas, setNombresMetas] = useState<string[]>([])
+
   const cargarTransacciones = useCallback(async () => {
     if (!token) return
 
@@ -85,6 +92,14 @@ export function TransaccionesPage() {
       .finally(() => setCargandoCategorias(false))
   }, [token])
 
+  useEffect(() => {
+    if (!token) return
+
+    listarMetas(token)
+      .then((metas) => setNombresMetas(metas.map((m) => m.nombre)))
+      .catch(() => setNombresMetas([]))
+  }, [token])
+
   function iniciarNueva() {
     setEditandoId(null)
     setForm(ESTADO_INICIAL)
@@ -117,6 +132,20 @@ export function TransaccionesPage() {
     if (!token) return
 
     setErrorFormulario(null)
+
+    // Un GASTO contra el nombre de una meta de ahorro baja su acumulado sin pasar por
+    // la validacion de saldo (monto <= acumulado) que si corre en POST /api/metas/{id}/
+    // retiros -- bloqueado tanto al crear como al editar (editar una transaccion vieja
+    // que ya tenia esa categoria tiene el mismo efecto que crear una nueva).
+    const esMeta = nombresMetas.some((nombre) => nombre.toLowerCase() === form.categoria.toLowerCase())
+    if (form.tipo === 'GASTO' && esMeta) {
+      setErrorFormulario(
+        `"${form.categoria}" es una meta de ahorro. Para retirar de ella usa el boton ` +
+          '"Retirar" en la pantalla de Metas: asi se valida que no quede saldo negativo.',
+      )
+      return
+    }
+
     setGuardando(true)
 
     const data = {
