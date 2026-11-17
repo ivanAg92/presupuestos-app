@@ -2,6 +2,8 @@ package com.presupuestos.presupuestos.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -10,14 +12,15 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(
         name = "presupuestos",
         uniqueConstraints = @UniqueConstraint(
-                name = "uk_presupuesto_usuario_categoria_periodo",
-                columnNames = {"usuario_id", "nombre_categoria", "mes", "anio"}
+                name = "uk_presupuesto_usuario_categoria_rango",
+                columnNames = {"usuario_id", "nombre_categoria", "fecha_inicio", "fecha_fin"}
         )
 )
 public class Presupuesto {
@@ -35,24 +38,29 @@ public class Presupuesto {
     @Column(name = "monto_limite_mensual", nullable = false)
     private BigDecimal montoLimiteMensual;
 
-    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Periodicidad periodicidad;
+
+    @Column(name = "fecha_inicio", nullable = false)
+    private LocalDate fechaInicio;
+
+    @Column(name = "fecha_fin", nullable = false)
+    private LocalDate fechaFin;
+
+    // Nullable: solo se completan cuando periodicidad = MENSUAL. Para QUINCENAL/
+    // PERSONALIZADO quedan en NULL; fechaInicio/fechaFin son la fuente de verdad del
+    // periodo para todos los casos (ver V2__periodo_flexible.sql).
+    @Column
     private Integer mes;
 
-    @Column(nullable = false)
+    @Column
     private Integer anio;
 
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private LocalDateTime fechaCreacion;
 
     public Presupuesto() {
-    }
-
-    public Presupuesto(Long usuarioId, String nombreCategoria, BigDecimal montoLimiteMensual, Integer mes, Integer anio) {
-        this.usuarioId = usuarioId;
-        this.nombreCategoria = nombreCategoria;
-        this.montoLimiteMensual = montoLimiteMensual;
-        this.mes = mes;
-        this.anio = anio;
     }
 
     @PrePersist
@@ -90,6 +98,30 @@ public class Presupuesto {
 
     public void setMontoLimiteMensual(BigDecimal montoLimiteMensual) {
         this.montoLimiteMensual = montoLimiteMensual;
+    }
+
+    public Periodicidad getPeriodicidad() {
+        return periodicidad;
+    }
+
+    public void setPeriodicidad(Periodicidad periodicidad) {
+        this.periodicidad = periodicidad;
+    }
+
+    public LocalDate getFechaInicio() {
+        return fechaInicio;
+    }
+
+    public void setFechaInicio(LocalDate fechaInicio) {
+        this.fechaInicio = fechaInicio;
+    }
+
+    public LocalDate getFechaFin() {
+        return fechaFin;
+    }
+
+    public void setFechaFin(LocalDate fechaFin) {
+        this.fechaFin = fechaFin;
     }
 
     public Integer getMes() {

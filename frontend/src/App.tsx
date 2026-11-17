@@ -7,6 +7,7 @@ import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { TransaccionesPage } from './pages/TransaccionesPage'
+import { MetasPage } from './pages/MetasPage'
 
 function App() {
   return (
@@ -27,6 +28,7 @@ function App() {
             >
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/transacciones" element={<TransaccionesPage />} />
+              <Route path="/metas" element={<MetasPage />} />
             </Route>
           </Routes>
         </AuthProvider>

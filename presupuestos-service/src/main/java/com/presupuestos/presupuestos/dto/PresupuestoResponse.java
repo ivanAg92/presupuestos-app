@@ -1,8 +1,10 @@
 package com.presupuestos.presupuestos.dto;
 
+import com.presupuestos.presupuestos.entity.Periodicidad;
 import com.presupuestos.presupuestos.entity.Presupuesto;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public class PresupuestoResponse {
@@ -11,6 +13,11 @@ public class PresupuestoResponse {
     private Long usuarioId;
     private String nombreCategoria;
     private BigDecimal montoLimiteMensual;
+    private Periodicidad periodicidad;
+    private LocalDate fechaInicio;
+    private LocalDate fechaFin;
+    // Mantenidos para no romper al frontend actual: solo poblados cuando periodicidad
+    // = MENSUAL (null para QUINCENAL/PERSONALIZADO).
     private Integer mes;
     private Integer anio;
     private LocalDateTime fechaCreacion;
@@ -18,27 +25,19 @@ public class PresupuestoResponse {
     public PresupuestoResponse() {
     }
 
-    public PresupuestoResponse(Long id, Long usuarioId, String nombreCategoria, BigDecimal montoLimiteMensual,
-                                Integer mes, Integer anio, LocalDateTime fechaCreacion) {
-        this.id = id;
-        this.usuarioId = usuarioId;
-        this.nombreCategoria = nombreCategoria;
-        this.montoLimiteMensual = montoLimiteMensual;
-        this.mes = mes;
-        this.anio = anio;
-        this.fechaCreacion = fechaCreacion;
-    }
-
     public static PresupuestoResponse desde(Presupuesto presupuesto) {
-        return new PresupuestoResponse(
-                presupuesto.getId(),
-                presupuesto.getUsuarioId(),
-                presupuesto.getNombreCategoria(),
-                presupuesto.getMontoLimiteMensual(),
-                presupuesto.getMes(),
-                presupuesto.getAnio(),
-                presupuesto.getFechaCreacion()
-        );
+        PresupuestoResponse response = new PresupuestoResponse();
+        response.id = presupuesto.getId();
+        response.usuarioId = presupuesto.getUsuarioId();
+        response.nombreCategoria = presupuesto.getNombreCategoria();
+        response.montoLimiteMensual = presupuesto.getMontoLimiteMensual();
+        response.periodicidad = presupuesto.getPeriodicidad();
+        response.fechaInicio = presupuesto.getFechaInicio();
+        response.fechaFin = presupuesto.getFechaFin();
+        response.mes = presupuesto.getMes();
+        response.anio = presupuesto.getAnio();
+        response.fechaCreacion = presupuesto.getFechaCreacion();
+        return response;
     }
 
     public Long getId() {
@@ -71,6 +70,30 @@ public class PresupuestoResponse {
 
     public void setMontoLimiteMensual(BigDecimal montoLimiteMensual) {
         this.montoLimiteMensual = montoLimiteMensual;
+    }
+
+    public Periodicidad getPeriodicidad() {
+        return periodicidad;
+    }
+
+    public void setPeriodicidad(Periodicidad periodicidad) {
+        this.periodicidad = periodicidad;
+    }
+
+    public LocalDate getFechaInicio() {
+        return fechaInicio;
+    }
+
+    public void setFechaInicio(LocalDate fechaInicio) {
+        this.fechaInicio = fechaInicio;
+    }
+
+    public LocalDate getFechaFin() {
+        return fechaFin;
+    }
+
+    public void setFechaFin(LocalDate fechaFin) {
+        this.fechaFin = fechaFin;
     }
 
     public Integer getMes() {

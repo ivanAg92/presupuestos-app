@@ -1,6 +1,6 @@
 package com.presupuestos.presupuestos.controller;
 
-import com.presupuestos.presupuestos.dto.ActualizarMontoRequest;
+import com.presupuestos.presupuestos.dto.ActualizarPresupuestoRequest;
 import com.presupuestos.presupuestos.dto.PresupuestoRequest;
 import com.presupuestos.presupuestos.dto.PresupuestoResponse;
 import com.presupuestos.presupuestos.dto.ResumenPresupuestoResponse;
@@ -47,7 +47,9 @@ public class PresupuestoController {
     @Operation(
             summary = "Crear un presupuesto",
             description = "Crea una categoria de presupuesto para el usuario autenticado (extraido del JWT). "
-                    + "Falla si ya existe un presupuesto con la misma categoria, mes y anio para ese usuario."
+                    + "Periodicidad MENSUAL (default si se omite), QUINCENAL o PERSONALIZADO -- el rango de "
+                    + "fechas se calcula en el servidor. Falla si el periodo se superpone con otro presupuesto "
+                    + "existente de la misma categoria para ese usuario."
     )
     @ApiResponses({
             @ApiResponse(
@@ -62,15 +64,18 @@ public class PresupuestoController {
                                       "usuarioId": 1,
                                       "nombreCategoria": "Supermercado",
                                       "montoLimiteMensual": 500.00,
+                                      "periodicidad": "MENSUAL",
+                                      "fechaInicio": "2026-09-01",
+                                      "fechaFin": "2026-09-30",
                                       "mes": 9,
                                       "anio": 2026,
                                       "fechaCreacion": "2026-08-30T10:00:00"
                                     }""")
                     )
             ),
-            @ApiResponse(responseCode = "400", description = "Datos invalidos"),
+            @ApiResponse(responseCode = "400", description = "Datos invalidos o incompletos para la periodicidad elegida"),
             @ApiResponse(responseCode = "401", description = "Falta el JWT o es invalido/expiro"),
-            @ApiResponse(responseCode = "409", description = "Ya existe un presupuesto para esa categoria/mes/anio")
+            @ApiResponse(responseCode = "409", description = "El periodo se superpone con otro presupuesto existente de esa categoria")
     })
     @PostMapping
     public ResponseEntity<PresupuestoResponse> crear(
@@ -105,8 +110,10 @@ public class PresupuestoController {
     }
 
     @Operation(
-            summary = "Actualizar el monto limite mensual",
-            description = "Actualiza el monto limite de un presupuesto existente. Solo el dueno del "
+            summary = "Actualizar un presupuesto",
+            description = "Actualiza el monto limite de un presupuesto existente. Si el request tambien trae "
+                    + "periodicidad, recalcula el periodo completo (mismas reglas que crear). Si NO trae "
+                    + "periodicidad, el periodo existente no se toca -- solo cambia el monto. Solo el dueno del "
                     + "presupuesto puede modificarlo."
     )
     @ApiResponses({
@@ -114,15 +121,16 @@ public class PresupuestoController {
             @ApiResponse(responseCode = "400", description = "Datos invalidos"),
             @ApiResponse(responseCode = "401", description = "Falta el JWT o es invalido/expiro"),
             @ApiResponse(responseCode = "403", description = "El presupuesto existe pero pertenece a otro usuario"),
-            @ApiResponse(responseCode = "404", description = "No existe un presupuesto con ese id")
+            @ApiResponse(responseCode = "404", description = "No existe un presupuesto con ese id"),
+            @ApiResponse(responseCode = "409", description = "El nuevo periodo se superpone con otro presupuesto existente")
     })
     @PutMapping("/{id}")
-    public ResponseEntity<PresupuestoResponse> actualizarMonto(
+    public ResponseEntity<PresupuestoResponse> actualizar(
             @PathVariable Long id,
             @AuthenticationPrincipal Long usuarioId,
-            @Valid @RequestBody ActualizarMontoRequest request
+            @Valid @RequestBody ActualizarPresupuestoRequest request
     ) {
-        Presupuesto presupuesto = presupuestoService.actualizarMonto(id, usuarioId, request);
+        Presupuesto presupuesto = presupuestoService.actualizar(id, usuarioId, request);
         return ResponseEntity.ok(PresupuestoResponse.desde(presupuesto));
     }
 

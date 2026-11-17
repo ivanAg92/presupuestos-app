@@ -54,6 +54,19 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Flyway: migraciones SQL versionadas. Sin version fijada: la elige
+             spring-boot-starter-parent (3.3.4) para garantizar compatibilidad. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <!-- Desde Flyway 10, el soporte de cada motor de base de datos (incluido Postgres)
+             se separo en modulos aparte; sin este, Flyway no reconoce el dialecto de Postgres. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
         <!-- Documentacion OpenAPI/Swagger UI -->
         <dependency>
             <groupId>org.springdoc</groupId>

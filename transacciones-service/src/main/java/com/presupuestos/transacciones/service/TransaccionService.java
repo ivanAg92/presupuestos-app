@@ -5,12 +5,14 @@ import com.presupuestos.transacciones.dto.TransaccionRequest;
 import com.presupuestos.transacciones.entity.TipoTransaccion;
 import com.presupuestos.transacciones.entity.Transaccion;
 import com.presupuestos.transacciones.exception.AccesoDenegadoException;
+import com.presupuestos.transacciones.exception.ParametrosInvalidosException;
 import com.presupuestos.transacciones.exception.TransaccionNoEncontradaException;
 import com.presupuestos.transacciones.repository.TransaccionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -41,12 +43,41 @@ public class TransaccionService {
 
     /**
      * Suma solo las transacciones de tipo GASTO (las de tipo INGRESO no cuentan aca) para
-     * el usuario, categoria, mes y anio dados. La suma se hace en la base de datos.
+     * el usuario y categoria dados, en el periodo indicado. Acepta exactamente uno de los
+     * dos combos de parametros: (mes, anio) -- para presupuestos MENSUAL -- o
+     * (fechaInicio, fechaFin) -- para QUINCENAL/PERSONALIZADO. La suma se hace en la base
+     * de datos.
      */
-    public BigDecimal calcularTotalGastado(Long usuarioId, String categoria, Integer mes, Integer anio) {
-        return transaccionRepository.sumarMontoPorUsuarioCategoriaMesAnioYTipo(
-                usuarioId, categoria, mes, anio, TipoTransaccion.GASTO
+    public BigDecimal calcularTotalGastado(
+            Long usuarioId, String categoria, Integer mes, Integer anio,
+            LocalDate fechaInicio, LocalDate fechaFin
+    ) {
+        boolean tieneMesAnio = mes != null && anio != null;
+        boolean tieneRango = fechaInicio != null && fechaFin != null;
+
+        if (tieneMesAnio == tieneRango) {
+            throw new ParametrosInvalidosException(
+                    "Se debe indicar exactamente uno de estos combos: (mes y anio) o (fechaInicio y fechaFin)"
+            );
+        }
+
+        if (tieneMesAnio) {
+            return transaccionRepository.sumarMontoPorUsuarioCategoriaMesAnioYTipo(
+                    usuarioId, categoria, mes, anio, TipoTransaccion.GASTO
+            );
+        }
+
+        return transaccionRepository.sumarMontoPorUsuarioCategoriaRangoYTipo(
+                usuarioId, categoria, fechaInicio, fechaFin, TipoTransaccion.GASTO
         );
+    }
+
+    /**
+     * Suma sin filtro de periodo: para el acumulado de una meta de ahorro (siempre
+     * tipo=INGRESO en la practica, pero el metodo queda parametrizado por tipo).
+     */
+    public BigDecimal calcularTotalPorCategoria(Long usuarioId, String categoria, TipoTransaccion tipo) {
+        return transaccionRepository.sumarMontoPorUsuarioCategoriaYTipo(usuarioId, categoria, tipo);
     }
 
     @Transactional
