@@ -56,6 +56,10 @@ export function TransaccionesPage() {
   // bloquea y manda al usuario a usar "Retirar" en Metas.
   const [nombresMetas, setNombresMetas] = useState<string[]>([])
 
+  function esNombreDeMeta(categoria: string): boolean {
+    return nombresMetas.some((nombre) => nombre.toLowerCase() === categoria.toLowerCase())
+  }
+
   const cargarTransacciones = useCallback(async () => {
     if (!token) return
 
@@ -108,6 +112,10 @@ export function TransaccionesPage() {
   }
 
   function iniciarEdicion(transaccion: TransaccionResponse) {
+    // Las filas de metas (aportes/retiros) no exponen la accion que llama a esto --
+    // queda este chequeo como ultima linea de defensa, no como el mecanismo principal.
+    if (esNombreDeMeta(transaccion.categoria)) return
+
     setEditandoId(transaccion.id)
     form.reset({
       categoria: transaccion.categoria,
@@ -133,12 +141,11 @@ export function TransaccionesPage() {
 
     // Un GASTO contra el nombre de una meta de ahorro baja su acumulado sin pasar por
     // la validacion de saldo (monto <= acumulado) que si corre en POST /api/metas/{id}/
-    // retiros -- bloqueado tanto al crear como al editar (editar una transaccion vieja
-    // que ya tenia esa categoria tiene el mismo efecto que crear una nueva).
-    const esMeta = nombresMetas.some(
-      (nombre) => nombre.toLowerCase() === form.valores.categoria.toLowerCase(),
-    )
-    if (form.valores.tipo === 'GASTO' && esMeta) {
+    // retiros. En la practica esta rama ya no deberia poder dispararse (las filas de
+    // metas son de solo lectura, no se puede ni abrir el formulario de edicion sobre
+    // ellas), pero se deja como ultima linea de defensa por si el combo de categoria
+    // llegara a ofrecer el nombre de una meta en algun caso no previsto.
+    if (form.valores.tipo === 'GASTO' && esNombreDeMeta(form.valores.categoria)) {
       form.setError(
         `"${form.valores.categoria}" es una meta de ahorro. Para retirar de ella usa el boton ` +
           '"Retirar" en la pantalla de Metas: asi se valida que no quede saldo negativo.',
@@ -171,12 +178,15 @@ export function TransaccionesPage() {
     }
   }
 
-  async function handleEliminar(id: number) {
+  async function handleEliminar(transaccion: TransaccionResponse) {
     if (!token) return
+    // Mismo motivo que en iniciarEdicion: el boton que llama a esto no se renderiza
+    // para filas de metas, esto es la ultima linea de defensa.
+    if (esNombreDeMeta(transaccion.categoria)) return
     if (!window.confirm('Eliminar esta transaccion?')) return
 
     try {
-      await eliminarTransaccion(token, id)
+      await eliminarTransaccion(token, transaccion.id)
       await cargarTransacciones()
     } catch (err) {
       setErrorLista(
@@ -346,48 +356,80 @@ export function TransaccionesPage() {
 
       {!cargandoLista && !errorLista && transacciones.length > 0 && (
         <ul className="space-y-2">
-          {transacciones.map((transaccion) => (
-            <li
-              key={transaccion.id}
-              onClick={() => iniciarEdicion(transaccion)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') iniciarEdicion(transaccion)
-              }}
-              role="button"
-              tabIndex={0}
-              className="flex cursor-pointer items-center justify-between rounded-[20px] border border-border bg-surface p-4 shadow-sm transition hover:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent"
-            >
-              <div>
-                <p className="text-sm font-medium text-ink">
-                  {transaccion.categoria}
-                  {transaccion.descripcion && (
-                    <span className="font-normal text-ink-muted"> — {transaccion.descripcion}</span>
-                  )}
-                </p>
-                <p className="text-xs text-ink-muted">{formatearFecha(transaccion.fecha)}</p>
-              </div>
+          {transacciones.map((transaccion) => {
+            // Un aporte o retiro de una meta de ahorro (categoria == nombre de una meta):
+            // editarlo o eliminarlo desde aca cambiaria el acumulado de la meta sin
+            // pasar por la validacion de saldo de POST /api/metas/{id}/retiros -- por
+            // eso la fila queda de solo lectura, redirigiendo a la pantalla de Metas.
+            const esDeMeta = esNombreDeMeta(transaccion.categoria)
 
-              <div className="flex items-center gap-4">
-                <span
-                  className={`text-sm font-bold ${
-                    transaccion.tipo === 'GASTO' ? 'text-danger' : 'text-accent'
-                  }`}
-                >
-                  {transaccion.tipo === 'GASTO' ? '-' : '+'}${formatearMonto(transaccion.monto)}
-                </span>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    handleEliminar(transaccion.id)
-                  }}
-                  className="text-sm text-danger hover:underline"
-                >
-                  Eliminar
-                </button>
-              </div>
-            </li>
-          ))}
+            return (
+              <li
+                key={transaccion.id}
+                onClick={esDeMeta ? undefined : () => iniciarEdicion(transaccion)}
+                onKeyDown={
+                  esDeMeta
+                    ? undefined
+                    : (event) => {
+                        if (event.key === 'Enter') iniciarEdicion(transaccion)
+                      }
+                }
+                role={esDeMeta ? undefined : 'button'}
+                tabIndex={esDeMeta ? undefined : 0}
+                className={`flex items-center justify-between rounded-[20px] border border-border bg-surface p-4 shadow-sm transition ${
+                  esDeMeta
+                    ? ''
+                    : 'cursor-pointer hover:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent'
+                }`}
+              >
+                <div>
+                  <p className="text-sm font-medium text-ink">
+                    {transaccion.categoria}
+                    {esDeMeta && (
+                      <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-accent">
+                        Meta
+                      </span>
+                    )}
+                    {transaccion.descripcion && (
+                      <span className="font-normal text-ink-muted"> — {transaccion.descripcion}</span>
+                    )}
+                  </p>
+                  <p className="text-xs text-ink-muted">{formatearFecha(transaccion.fecha)}</p>
+                  {esDeMeta && (
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Se gestiona desde{' '}
+                      <Link to="/metas" className="text-accent hover:underline">
+                        Metas
+                      </Link>{' '}
+                      (Aportar / Retirar) -- no se puede editar ni eliminar aca.
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <span
+                    className={`text-sm font-bold ${
+                      transaccion.tipo === 'GASTO' ? 'text-danger' : 'text-accent'
+                    }`}
+                  >
+                    {transaccion.tipo === 'GASTO' ? '-' : '+'}${formatearMonto(transaccion.monto)}
+                  </span>
+                  {!esDeMeta && (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        handleEliminar(transaccion)
+                      }}
+                      className="text-sm text-danger hover:underline"
+                    >
+                      Eliminar
+                    </button>
+                  )}
+                </div>
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>
