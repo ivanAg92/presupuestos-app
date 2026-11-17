@@ -2,6 +2,13 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { crearMeta, listarMetas, type MetaAhorroResponse } from '../api/metasApi'
 import { MetaCard } from '../components/MetaCard'
+import { useFormularioConError } from '../hooks/useFormularioConError'
+
+const VALORES_INICIALES = {
+  nombre: '',
+  montoObjetivo: '',
+  fechaObjetivo: '',
+}
 
 export function MetasPage() {
   const { token } = useAuth()
@@ -11,11 +18,8 @@ export function MetasPage() {
   const [errorLista, setErrorLista] = useState<string | null>(null)
 
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
-  const [nombre, setNombre] = useState('')
-  const [montoObjetivo, setMontoObjetivo] = useState('')
-  const [fechaObjetivo, setFechaObjetivo] = useState('')
-  const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
   const [creando, setCreando] = useState(false)
+  const form = useFormularioConError(VALORES_INICIALES)
 
   const cargarMetas = useCallback(async () => {
     if (!token) return
@@ -36,32 +40,37 @@ export function MetasPage() {
     void cargarMetas()
   }, [cargarMetas])
 
+  function alternarFormulario() {
+    setMostrarFormulario((valor) => !valor)
+    form.reset()
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!token) return
 
-    setErrorFormulario(null)
+    form.setError(null)
     setCreando(true)
 
     try {
       await crearMeta(token, {
-        nombre,
-        montoObjetivo: Number(montoObjetivo),
-        fechaObjetivo: fechaObjetivo || undefined,
+        nombre: form.valores.nombre,
+        montoObjetivo: Number(form.valores.montoObjetivo),
+        fechaObjetivo: form.valores.fechaObjetivo || undefined,
       })
-      setNombre('')
-      setMontoObjetivo('')
-      setFechaObjetivo('')
+      form.reset()
       setMostrarFormulario(false)
       await cargarMetas()
     } catch (err) {
       // Ej: 409 "Ya existe una meta de ahorro llamada 'X'" o "Ya existe un presupuesto
       // con la categoria 'X'; no se puede usar el mismo nombre para una meta de ahorro".
-      setErrorFormulario(err instanceof Error ? err.message : 'Error inesperado al crear la meta')
+      form.setError(err instanceof Error ? err.message : 'Error inesperado al crear la meta')
     } finally {
       setCreando(false)
     }
   }
+
+  const { nombre, montoObjetivo, fechaObjetivo } = form.valores
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -73,7 +82,7 @@ export function MetasPage() {
       <div className="mb-6">
         <button
           type="button"
-          onClick={() => setMostrarFormulario((valor) => !valor)}
+          onClick={alternarFormulario}
           className="rounded-xl bg-accent px-4 py-2 text-sm font-bold text-accent-ink transition hover:opacity-90"
         >
           {mostrarFormulario ? 'Cancelar' : '+ Nueva meta'}
@@ -85,9 +94,9 @@ export function MetasPage() {
           onSubmit={handleSubmit}
           className="mb-6 space-y-4 rounded-[20px] border border-border bg-surface p-6 shadow-sm"
         >
-          {errorFormulario && (
+          {form.error && (
             <p className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
-              {errorFormulario}
+              {form.error}
             </p>
           )}
 
@@ -100,7 +109,7 @@ export function MetasPage() {
               type="text"
               required
               value={nombre}
-              onChange={(event) => setNombre(event.target.value)}
+              onChange={(event) => form.setCampo('nombre', event.target.value)}
               className="w-full rounded-xl border border-border bg-bg px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
             />
             <p className="mt-1 text-xs text-ink-muted">No se puede cambiar despues de creada.</p>
@@ -117,7 +126,7 @@ export function MetasPage() {
               step="0.01"
               required
               value={montoObjetivo}
-              onChange={(event) => setMontoObjetivo(event.target.value)}
+              onChange={(event) => form.setCampo('montoObjetivo', event.target.value)}
               className="w-full rounded-xl border border-border bg-bg px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
@@ -130,7 +139,7 @@ export function MetasPage() {
               id="fechaObjetivo"
               type="date"
               value={fechaObjetivo}
-              onChange={(event) => setFechaObjetivo(event.target.value)}
+              onChange={(event) => form.setCampo('fechaObjetivo', event.target.value)}
               className="w-full rounded-xl border border-border bg-bg px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
             />
           </div>

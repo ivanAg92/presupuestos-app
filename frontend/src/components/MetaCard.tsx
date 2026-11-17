@@ -9,6 +9,7 @@ import {
 } from '../api/metasApi'
 import { crearTransaccion } from '../api/transaccionesApi'
 import { MESES_ABREV, parsearFechaLocal } from '../utils/fecha'
+import { useFormularioConError } from '../hooks/useFormularioConError'
 
 function formatearMonto(monto: number): string {
   return monto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -24,9 +25,6 @@ function formatearFechaObjetivo(fecha: string): string {
 // booleanos independientes en true al mismo tiempo.
 type Modo = 'ninguno' | 'editar' | 'aportar' | 'retirar'
 
-const ESTADO_INICIAL_APORTE = { monto: '', descripcion: '' }
-const ESTADO_INICIAL_RETIRO = { monto: '', descripcion: '' }
-
 interface Props {
   meta: MetaAhorroResponse
   token: string
@@ -40,15 +38,21 @@ export function MetaCard({ meta, token, onCambio }: Props) {
 
   const [modo, setModo] = useState<Modo>('ninguno')
   const [procesando, setProcesando] = useState(false)
-  const [errorAccion, setErrorAccion] = useState<string | null>(null)
+  // Eliminar no tiene campos que "tocar", asi que no tiene sentido pedirle a
+  // useFormularioConError que borre ese error por cambio de campo -- se queda como un
+  // useState aparte, igual que en PresupuestoCard.
+  const [errorEliminar, setErrorEliminar] = useState<string | null>(null)
   const [eliminando, setEliminando] = useState(false)
 
-  const [formEditar, setFormEditar] = useState({
+  // Cada sub-formulario tiene su PROPIO error (useFormularioConError), no uno
+  // compartido entre los tres: asi, cambiar de "aportar" a "retirar" nunca arrastra un
+  // error viejo que ya no tiene nada que ver con el formulario que se esta mostrando.
+  const formEditar = useFormularioConError({
     montoObjetivo: String(meta.montoObjetivo),
     fechaObjetivo: meta.fechaObjetivo ?? '',
   })
-  const [formAporte, setFormAporte] = useState(ESTADO_INICIAL_APORTE)
-  const [formRetiro, setFormRetiro] = useState(ESTADO_INICIAL_RETIRO)
+  const formAporte = useFormularioConError({ monto: '', descripcion: '' })
+  const formRetiro = useFormularioConError({ monto: '', descripcion: '' })
 
   // Una peticion por tarjeta, independiente de las demas (mismo patron que PresupuestoCard).
   useEffect(() => {
@@ -89,22 +93,25 @@ export function MetaCard({ meta, token, onCambio }: Props) {
     }
   }
 
-  function cerrarFormularios() {
-    setModo('ninguno')
-    setErrorAccion(null)
-    setFormEditar({ montoObjetivo: String(meta.montoObjetivo), fechaObjetivo: meta.fechaObjetivo ?? '' })
-    setFormAporte(ESTADO_INICIAL_APORTE)
-    setFormRetiro(ESTADO_INICIAL_RETIRO)
+  // Cambiar de formulario con los botones Editar/Aportar/Retirar (sin pasar por
+  // "Cancelar") tambien debe limpiar el que se abandona -- si no, reabrirlo mas tarde
+  // mostraria un borrador o un error que ya no tienen sentido.
+  function abrir(nuevoModo: Modo) {
+    if (nuevoModo !== 'editar') {
+      formEditar.reset({ montoObjetivo: String(meta.montoObjetivo), fechaObjetivo: meta.fechaObjetivo ?? '' })
+    }
+    if (nuevoModo !== 'aportar') formAporte.reset()
+    if (nuevoModo !== 'retirar') formRetiro.reset()
+    setModo(nuevoModo)
   }
 
-  function abrir(nuevoModo: Modo) {
-    setModo(nuevoModo)
-    setErrorAccion(null)
+  function cerrarFormularios() {
+    abrir('ninguno')
   }
 
   async function handleGuardarEdicion(event: FormEvent) {
     event.preventDefault()
-    setErrorAccion(null)
+    formEditar.setError(null)
     setProcesando(true)
 
     try {
@@ -112,13 +119,13 @@ export function MetaCard({ meta, token, onCambio }: Props) {
         // Inmutable: se manda igual al guardado (el backend lo exige en el body), nunca
         // editable desde este formulario.
         nombre: meta.nombre,
-        montoObjetivo: Number(formEditar.montoObjetivo),
-        fechaObjetivo: formEditar.fechaObjetivo || undefined,
+        montoObjetivo: Number(formEditar.valores.montoObjetivo),
+        fechaObjetivo: formEditar.valores.fechaObjetivo || undefined,
       })
       cerrarFormularios()
       onCambio()
     } catch (err) {
-      setErrorAccion(err instanceof Error ? err.message : 'Error inesperado al actualizar la meta')
+      formEditar.setError(err instanceof Error ? err.message : 'Error inesperado al actualizar la meta')
     } finally {
       setProcesando(false)
     }
@@ -126,21 +133,21 @@ export function MetaCard({ meta, token, onCambio }: Props) {
 
   async function handleAportar(event: FormEvent) {
     event.preventDefault()
-    setErrorAccion(null)
+    formAporte.setError(null)
     setProcesando(true)
 
     try {
       await crearTransaccion(token, {
         categoria: meta.nombre,
         tipo: 'INGRESO',
-        monto: Number(formAporte.monto),
-        descripcion: formAporte.descripcion || undefined,
+        monto: Number(formAporte.valores.monto),
+        descripcion: formAporte.valores.descripcion || undefined,
         fecha: new Date().toISOString().slice(0, 10),
       })
       cerrarFormularios()
       await refrescarResumen()
     } catch (err) {
-      setErrorAccion(err instanceof Error ? err.message : 'Error inesperado al registrar el aporte')
+      formAporte.setError(err instanceof Error ? err.message : 'Error inesperado al registrar el aporte')
     } finally {
       setProcesando(false)
     }
@@ -148,14 +155,14 @@ export function MetaCard({ meta, token, onCambio }: Props) {
 
   async function handleRetirar(event: FormEvent) {
     event.preventDefault()
-    setErrorAccion(null)
+    formRetiro.setError(null)
     setProcesando(true)
 
     try {
       // El backend devuelve el resumen YA actualizado (no hace falta pedirlo de nuevo).
       const nuevoResumen = await retirarDeMeta(token, meta.id, {
-        monto: Number(formRetiro.monto),
-        descripcion: formRetiro.descripcion || undefined,
+        monto: Number(formRetiro.valores.monto),
+        descripcion: formRetiro.valores.descripcion || undefined,
       })
       setResumen(nuevoResumen)
       setErrorResumen(false)
@@ -165,7 +172,7 @@ export function MetaCard({ meta, token, onCambio }: Props) {
       // saldo), 503 (no se pudo verificar el saldo) y 502 en sus dos variantes ("el
       // retiro NO se realizo" vs "resultado incierto, revisa el saldo antes de
       // reintentar") -- no hace falta reinterpretar el status aca.
-      setErrorAccion(err instanceof Error ? err.message : 'Error inesperado al procesar el retiro')
+      formRetiro.setError(err instanceof Error ? err.message : 'Error inesperado al procesar el retiro')
       // Por si el resultado fue incierto: preguntamos el saldo real en vez de asumir.
       await refrescarResumen()
     } finally {
@@ -176,14 +183,14 @@ export function MetaCard({ meta, token, onCambio }: Props) {
   async function handleEliminar() {
     if (!window.confirm(`Eliminar la meta "${meta.nombre}"?`)) return
 
-    setErrorAccion(null)
+    setErrorEliminar(null)
     setEliminando(true)
 
     try {
       await eliminarMeta(token, meta.id)
       onCambio()
     } catch (err) {
-      setErrorAccion(err instanceof Error ? err.message : 'Error inesperado al eliminar la meta')
+      setErrorEliminar(err instanceof Error ? err.message : 'Error inesperado al eliminar la meta')
       setEliminando(false)
     }
   }
@@ -211,17 +218,20 @@ export function MetaCard({ meta, token, onCambio }: Props) {
         </button>
       </div>
 
+      {/* Texto SIEMPRE visible (no solo title/tooltip) explicando por que el boton de
+          arriba esta deshabilitado -- un tooltip no se ve en mobile ni mientras el
+          boton esta disabled en algunos navegadores. */}
       {!puedeEliminar && modo === 'ninguno' && (
-        <p className="mt-1 text-xs text-ink-muted">
+        <p className="mt-1 text-xs font-medium text-warning">
           {!saldoConocido
             ? 'No se pudo verificar el saldo todavia, asi que no se puede eliminar.'
-            : `Hace un retiro total (saldo actual: $${formatearMonto(resumen!.acumulado as number)}) antes de eliminar.`}
+            : `Para eliminarla, primero retira todo el saldo (actual: $${formatearMonto(resumen!.acumulado as number)}).`}
         </p>
       )}
 
-      {errorAccion && (
+      {errorEliminar && (
         <p className="mt-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
-          {errorAccion}
+          {errorEliminar}
         </p>
       )}
 
@@ -269,6 +279,11 @@ export function MetaCard({ meta, token, onCambio }: Props) {
 
       {modo === 'editar' && (
         <form onSubmit={handleGuardarEdicion} className="mt-3 space-y-2 rounded-xl border border-border p-3">
+          {formEditar.error && (
+            <p className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+              {formEditar.error}
+            </p>
+          )}
           <p className="text-xs text-ink-muted">
             Nombre: <span className="font-medium text-ink">{meta.nombre}</span> (no se puede cambiar)
           </p>
@@ -280,8 +295,8 @@ export function MetaCard({ meta, token, onCambio }: Props) {
               step="0.01"
               required
               autoFocus
-              value={formEditar.montoObjetivo}
-              onChange={(event) => setFormEditar({ ...formEditar, montoObjetivo: event.target.value })}
+              value={formEditar.valores.montoObjetivo}
+              onChange={(event) => formEditar.setCampo('montoObjetivo', event.target.value)}
               className="w-full rounded-lg border border-border bg-bg px-2 py-1 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
@@ -289,8 +304,8 @@ export function MetaCard({ meta, token, onCambio }: Props) {
             <label className="mb-1 block text-xs font-medium text-ink-muted">Fecha objetivo (opcional)</label>
             <input
               type="date"
-              value={formEditar.fechaObjetivo}
-              onChange={(event) => setFormEditar({ ...formEditar, fechaObjetivo: event.target.value })}
+              value={formEditar.valores.fechaObjetivo}
+              onChange={(event) => formEditar.setCampo('fechaObjetivo', event.target.value)}
               className="w-full rounded-lg border border-border bg-bg px-2 py-1 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
@@ -311,6 +326,11 @@ export function MetaCard({ meta, token, onCambio }: Props) {
 
       {modo === 'aportar' && (
         <form onSubmit={handleAportar} className="mt-3 space-y-2 rounded-xl border border-border p-3">
+          {formAporte.error && (
+            <p className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+              {formAporte.error}
+            </p>
+          )}
           <div>
             <label className="mb-1 block text-xs font-medium text-ink-muted">Monto a aportar</label>
             <input
@@ -319,8 +339,8 @@ export function MetaCard({ meta, token, onCambio }: Props) {
               step="0.01"
               required
               autoFocus
-              value={formAporte.monto}
-              onChange={(event) => setFormAporte({ ...formAporte, monto: event.target.value })}
+              value={formAporte.valores.monto}
+              onChange={(event) => formAporte.setCampo('monto', event.target.value)}
               className="w-full rounded-lg border border-border bg-bg px-2 py-1 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
@@ -328,8 +348,8 @@ export function MetaCard({ meta, token, onCambio }: Props) {
             <label className="mb-1 block text-xs font-medium text-ink-muted">Descripcion (opcional)</label>
             <input
               type="text"
-              value={formAporte.descripcion}
-              onChange={(event) => setFormAporte({ ...formAporte, descripcion: event.target.value })}
+              value={formAporte.valores.descripcion}
+              onChange={(event) => formAporte.setCampo('descripcion', event.target.value)}
               className="w-full rounded-lg border border-border bg-bg px-2 py-1 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
@@ -350,6 +370,11 @@ export function MetaCard({ meta, token, onCambio }: Props) {
 
       {modo === 'retirar' && (
         <form onSubmit={handleRetirar} className="mt-3 space-y-2 rounded-xl border border-border p-3">
+          {formRetiro.error && (
+            <p className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+              {formRetiro.error}
+            </p>
+          )}
           <div>
             <label className="mb-1 block text-xs font-medium text-ink-muted">Monto a retirar</label>
             <div className="flex gap-2">
@@ -359,14 +384,14 @@ export function MetaCard({ meta, token, onCambio }: Props) {
                 step="0.01"
                 required
                 autoFocus
-                value={formRetiro.monto}
-                onChange={(event) => setFormRetiro({ ...formRetiro, monto: event.target.value })}
+                value={formRetiro.valores.monto}
+                onChange={(event) => formRetiro.setCampo('monto', event.target.value)}
                 className="w-full rounded-lg border border-border bg-bg px-2 py-1 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
               />
               <button
                 type="button"
                 disabled={!saldoConocido || !resumen!.acumulado}
-                onClick={() => setFormRetiro({ ...formRetiro, monto: String(resumen!.acumulado) })}
+                onClick={() => formRetiro.setCampo('monto', String(resumen!.acumulado))}
                 className="shrink-0 whitespace-nowrap rounded-lg border border-border px-2 py-1 text-xs text-ink-muted transition hover:border-accent/40 hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Retirar todo
@@ -377,8 +402,8 @@ export function MetaCard({ meta, token, onCambio }: Props) {
             <label className="mb-1 block text-xs font-medium text-ink-muted">Descripcion (opcional)</label>
             <input
               type="text"
-              value={formRetiro.descripcion}
-              onChange={(event) => setFormRetiro({ ...formRetiro, descripcion: event.target.value })}
+              value={formRetiro.valores.descripcion}
+              onChange={(event) => formRetiro.setCampo('descripcion', event.target.value)}
               className="w-full rounded-lg border border-border bg-bg px-2 py-1 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
             />
           </div>

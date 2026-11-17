@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { listarPresupuestos } from '../api/presupuestosApi'
@@ -11,6 +12,7 @@ import {
   type TipoTransaccion,
   type TransaccionResponse,
 } from '../api/transaccionesApi'
+import { useFormularioConError } from '../hooks/useFormularioConError'
 
 function formatearMonto(monto: number): string {
   return monto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -40,8 +42,7 @@ export function TransaccionesPage() {
 
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
   const [editandoId, setEditandoId] = useState<number | null>(null)
-  const [form, setForm] = useState(ESTADO_INICIAL)
-  const [errorFormulario, setErrorFormulario] = useState<string | null>(null)
+  const form = useFormularioConError(ESTADO_INICIAL)
   const [guardando, setGuardando] = useState(false)
 
   // Categorias disponibles para el combo: unicamente las que ya existen en Presupuestos
@@ -102,45 +103,44 @@ export function TransaccionesPage() {
 
   function iniciarNueva() {
     setEditandoId(null)
-    setForm(ESTADO_INICIAL)
-    setErrorFormulario(null)
+    form.reset()
     setMostrarFormulario(true)
   }
 
   function iniciarEdicion(transaccion: TransaccionResponse) {
     setEditandoId(transaccion.id)
-    setForm({
+    form.reset({
       categoria: transaccion.categoria,
       tipo: transaccion.tipo,
       monto: String(transaccion.monto),
       descripcion: transaccion.descripcion ?? '',
       fecha: transaccion.fecha,
     })
-    setErrorFormulario(null)
     setMostrarFormulario(true)
   }
 
   function cancelarFormulario() {
     setMostrarFormulario(false)
     setEditandoId(null)
-    setForm(ESTADO_INICIAL)
-    setErrorFormulario(null)
+    form.reset()
   }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!token) return
 
-    setErrorFormulario(null)
+    form.setError(null)
 
     // Un GASTO contra el nombre de una meta de ahorro baja su acumulado sin pasar por
     // la validacion de saldo (monto <= acumulado) que si corre en POST /api/metas/{id}/
     // retiros -- bloqueado tanto al crear como al editar (editar una transaccion vieja
     // que ya tenia esa categoria tiene el mismo efecto que crear una nueva).
-    const esMeta = nombresMetas.some((nombre) => nombre.toLowerCase() === form.categoria.toLowerCase())
-    if (form.tipo === 'GASTO' && esMeta) {
-      setErrorFormulario(
-        `"${form.categoria}" es una meta de ahorro. Para retirar de ella usa el boton ` +
+    const esMeta = nombresMetas.some(
+      (nombre) => nombre.toLowerCase() === form.valores.categoria.toLowerCase(),
+    )
+    if (form.valores.tipo === 'GASTO' && esMeta) {
+      form.setError(
+        `"${form.valores.categoria}" es una meta de ahorro. Para retirar de ella usa el boton ` +
           '"Retirar" en la pantalla de Metas: asi se valida que no quede saldo negativo.',
       )
       return
@@ -149,11 +149,11 @@ export function TransaccionesPage() {
     setGuardando(true)
 
     const data = {
-      categoria: form.categoria,
-      tipo: form.tipo,
-      monto: Number(form.monto),
-      descripcion: form.descripcion || undefined,
-      fecha: form.fecha,
+      categoria: form.valores.categoria,
+      tipo: form.valores.tipo,
+      monto: Number(form.valores.monto),
+      descripcion: form.valores.descripcion || undefined,
+      fecha: form.valores.fecha,
     }
 
     try {
@@ -165,9 +165,7 @@ export function TransaccionesPage() {
       cancelarFormulario()
       await cargarTransacciones()
     } catch (err) {
-      setErrorFormulario(
-        err instanceof Error ? err.message : 'Error inesperado al guardar la transaccion',
-      )
+      form.setError(err instanceof Error ? err.message : 'Error inesperado al guardar la transaccion')
     } finally {
       setGuardando(false)
     }
@@ -191,8 +189,8 @@ export function TransaccionesPage() {
   // editando una transaccion vieja cuyo presupuesto ya se elimino) - se agrega igual
   // para no perder el valor al abrir el formulario.
   const opcionesCategoria =
-    form.categoria && !categorias.includes(form.categoria)
-      ? [...categorias, form.categoria].sort((a, b) => a.localeCompare(b))
+    form.valores.categoria && !categorias.includes(form.valores.categoria)
+      ? [...categorias, form.valores.categoria].sort((a, b) => a.localeCompare(b))
       : categorias
 
   return (
@@ -231,9 +229,9 @@ export function TransaccionesPage() {
             {editandoId !== null ? 'Editar transaccion' : 'Nueva transaccion'}
           </h2>
 
-          {errorFormulario && (
+          {form.error && (
             <p className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
-              {errorFormulario}
+              {form.error}
             </p>
           )}
 
@@ -245,8 +243,8 @@ export function TransaccionesPage() {
               <select
                 id="categoria"
                 required
-                value={form.categoria}
-                onChange={(event) => setForm({ ...form, categoria: event.target.value })}
+                value={form.valores.categoria}
+                onChange={(event) => form.setCampo('categoria', event.target.value)}
                 className="w-full rounded-xl border border-border bg-bg px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
               >
                 <option value="" disabled>
@@ -267,10 +265,8 @@ export function TransaccionesPage() {
               <select
                 id="tipo"
                 required
-                value={form.tipo}
-                onChange={(event) =>
-                  setForm({ ...form, tipo: event.target.value as TipoTransaccion })
-                }
+                value={form.valores.tipo}
+                onChange={(event) => form.setCampo('tipo', event.target.value as TipoTransaccion)}
                 className="w-full rounded-xl border border-border bg-bg px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
               >
                 <option value="GASTO">Gasto</option>
@@ -290,8 +286,8 @@ export function TransaccionesPage() {
                 min="0.01"
                 step="0.01"
                 required
-                value={form.monto}
-                onChange={(event) => setForm({ ...form, monto: event.target.value })}
+                value={form.valores.monto}
+                onChange={(event) => form.setCampo('monto', event.target.value)}
                 className="w-full rounded-xl border border-border bg-bg px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
               />
             </div>
@@ -304,8 +300,8 @@ export function TransaccionesPage() {
                 id="fecha"
                 type="date"
                 required
-                value={form.fecha}
-                onChange={(event) => setForm({ ...form, fecha: event.target.value })}
+                value={form.valores.fecha}
+                onChange={(event) => form.setCampo('fecha', event.target.value)}
                 className="w-full rounded-xl border border-border bg-bg px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
               />
             </div>
@@ -318,8 +314,8 @@ export function TransaccionesPage() {
             <input
               id="descripcion"
               type="text"
-              value={form.descripcion}
-              onChange={(event) => setForm({ ...form, descripcion: event.target.value })}
+              value={form.valores.descripcion}
+              onChange={(event) => form.setCampo('descripcion', event.target.value)}
               className="w-full rounded-xl border border-border bg-bg px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
             />
           </div>

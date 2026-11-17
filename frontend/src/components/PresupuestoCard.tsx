@@ -7,6 +7,7 @@ import {
   type ResumenPresupuestoResponse,
 } from '../api/presupuestosApi'
 import { capitalizar, MESES_ABREV, parsearFechaLocal } from '../utils/fecha'
+import { useFormularioConError } from '../hooks/useFormularioConError'
 
 function formatearMonto(monto: number): string {
   return monto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -58,9 +59,13 @@ export function PresupuestoCard({ presupuesto, token, onCambio }: Props) {
   const [errorResumen, setErrorResumen] = useState(false)
 
   const [editandoMonto, setEditandoMonto] = useState(false)
-  const [nuevoMonto, setNuevoMonto] = useState(String(presupuesto.montoLimiteMensual))
+  // El error de este formulario vive junto al campo (useFormularioConError): se borra
+  // solo si el usuario toca el input o cancela/reabre. El de eliminar es independiente
+  // -- eliminar no tiene campos que "tocar" para que tenga sentido borrarlo asi, asi
+  // que sigue siendo un useState aparte.
+  const formMonto = useFormularioConError({ monto: String(presupuesto.montoLimiteMensual) })
   const [guardandoMonto, setGuardandoMonto] = useState(false)
-  const [errorAccion, setErrorAccion] = useState<string | null>(null)
+  const [errorEliminar, setErrorEliminar] = useState<string | null>(null)
   const [eliminando, setEliminando] = useState(false)
 
   // Una peticion por tarjeta, independiente de las demas: si esta falla o tarda,
@@ -91,33 +96,44 @@ export function PresupuestoCard({ presupuesto, token, onCambio }: Props) {
 
   async function handleGuardarMonto(event: FormEvent) {
     event.preventDefault()
-    setErrorAccion(null)
+    formMonto.setError(null)
     setGuardandoMonto(true)
 
     try {
-      await actualizarMontoPresupuesto(token, presupuesto.id, Number(nuevoMonto))
+      await actualizarMontoPresupuesto(token, presupuesto.id, Number(formMonto.valores.monto))
       setEditandoMonto(false)
       onCambio()
     } catch (err) {
-      setErrorAccion(
-        err instanceof Error ? err.message : 'Error inesperado al actualizar el limite',
-      )
+      formMonto.setError(err instanceof Error ? err.message : 'Error inesperado al actualizar el limite')
     } finally {
       setGuardandoMonto(false)
     }
   }
 
+  // Siempre parte del valor REAL actual (no de un snapshot viejo del primer render):
+  // importa sobre todo al cancelar, para "deshacer" al valor que esta de verdad guardado
+  // y no a uno que pudo quedar desactualizado si esta tarjeta ya se edito antes.
+  function abrirEdicionMonto() {
+    formMonto.reset({ monto: String(presupuesto.montoLimiteMensual) })
+    setEditandoMonto(true)
+  }
+
+  function cancelarEdicionMonto() {
+    setEditandoMonto(false)
+    formMonto.reset({ monto: String(presupuesto.montoLimiteMensual) })
+  }
+
   async function handleEliminar() {
     if (!window.confirm(`Eliminar el presupuesto de "${presupuesto.nombreCategoria}"?`)) return
 
-    setErrorAccion(null)
+    setErrorEliminar(null)
     setEliminando(true)
 
     try {
       await eliminarPresupuesto(token, presupuesto.id)
       onCambio()
     } catch (err) {
-      setErrorAccion(
+      setErrorEliminar(
         err instanceof Error ? err.message : 'Error inesperado al eliminar el presupuesto',
       )
       setEliminando(false)
@@ -141,41 +157,41 @@ export function PresupuestoCard({ presupuesto, token, onCambio }: Props) {
         </button>
       </div>
 
-      {errorAccion && (
+      {errorEliminar && (
         <p className="mt-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
-          {errorAccion}
+          {errorEliminar}
         </p>
       )}
 
       {editandoMonto ? (
-        <form onSubmit={handleGuardarMonto} className="mt-2 flex items-center gap-2">
-          <input
-            type="number"
-            min="0.01"
-            step="0.01"
-            required
-            autoFocus
-            value={nuevoMonto}
-            onChange={(event) => setNuevoMonto(event.target.value)}
-            className="w-28 rounded-lg border border-border bg-bg px-2 py-1 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
-          />
-          <button
-            type="submit"
-            disabled={guardandoMonto}
-            className="rounded-lg bg-accent px-2 py-1 text-xs font-bold text-accent-ink transition hover:opacity-90 disabled:opacity-50"
-          >
-            {guardandoMonto ? 'Guardando...' : 'Guardar'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditandoMonto(false)
-              setNuevoMonto(String(presupuesto.montoLimiteMensual))
-            }}
-            className="text-xs text-ink-muted hover:underline"
-          >
-            Cancelar
-          </button>
+        <form onSubmit={handleGuardarMonto} className="mt-2 space-y-2">
+          {formMonto.error && (
+            <p className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+              {formMonto.error}
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              required
+              autoFocus
+              value={formMonto.valores.monto}
+              onChange={(event) => formMonto.setCampo('monto', event.target.value)}
+              className="w-28 rounded-lg border border-border bg-bg px-2 py-1 text-sm text-ink outline-none focus:ring-2 focus:ring-accent"
+            />
+            <button
+              type="submit"
+              disabled={guardandoMonto}
+              className="rounded-lg bg-accent px-2 py-1 text-xs font-bold text-accent-ink transition hover:opacity-90 disabled:opacity-50"
+            >
+              {guardandoMonto ? 'Guardando...' : 'Guardar'}
+            </button>
+            <button type="button" onClick={cancelarEdicionMonto} className="text-xs text-ink-muted hover:underline">
+              Cancelar
+            </button>
+          </div>
         </form>
       ) : (
         <p className="mt-2 text-sm text-ink-muted">
@@ -183,11 +199,7 @@ export function PresupuestoCard({ presupuesto, token, onCambio }: Props) {
           <span className="font-medium text-ink">
             ${formatearMonto(presupuesto.montoLimiteMensual)}
           </span>{' '}
-          <button
-            type="button"
-            onClick={() => setEditandoMonto(true)}
-            className="text-xs text-accent hover:underline"
-          >
+          <button type="button" onClick={abrirEdicionMonto} className="text-xs text-accent hover:underline">
             Editar
           </button>
         </p>
