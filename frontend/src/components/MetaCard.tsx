@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   actualizarMeta,
   eliminarMeta,
@@ -25,6 +25,8 @@ function formatearFechaObjetivo(fecha: string): string {
 // booleanos independientes en true al mismo tiempo.
 type Modo = 'ninguno' | 'editar' | 'aportar' | 'retirar'
 
+const DURACION_AVISO_SALDO_MS = 5000
+
 interface Props {
   meta: MetaAhorroResponse
   token: string
@@ -43,6 +45,19 @@ export function MetaCard({ meta, token, onCambio }: Props) {
   // useState aparte, igual que en PresupuestoCard.
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null)
   const [eliminando, setEliminando] = useState(false)
+
+  // Aviso transitorio ("primero retira el saldo...") que se muestra SOLO al hacer clic
+  // en Eliminar con saldo distinto de cero, y se borra solo -- a diferencia de
+  // errorEliminar (una falla real del backend), este es apenas una guia, no tiene
+  // sentido que ensucie la tarjeta para siempre.
+  const [avisoSaldo, setAvisoSaldo] = useState<string | null>(null)
+  const avisoSaldoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (avisoSaldoTimeoutRef.current) clearTimeout(avisoSaldoTimeoutRef.current)
+    }
+  }, [])
 
   // Cada sub-formulario tiene su PROPIO error (useFormularioConError), no uno
   // compartido entre los tres: asi, cambiar de "aportar" a "retirar" nunca arrastra un
@@ -102,7 +117,24 @@ export function MetaCard({ meta, token, onCambio }: Props) {
     }
     if (nuevoModo !== 'aportar') formAporte.reset()
     if (nuevoModo !== 'retirar') formRetiro.reset()
+    // El aviso de "primero retira el saldo" ya no tiene sentido si el usuario paso a
+    // hacer otra cosa (incluido reabrir Editar) -- se borra junto con todo lo demas.
+    ocultarAvisoSaldo()
     setModo(nuevoModo)
+  }
+
+  function ocultarAvisoSaldo() {
+    if (avisoSaldoTimeoutRef.current) {
+      clearTimeout(avisoSaldoTimeoutRef.current)
+      avisoSaldoTimeoutRef.current = null
+    }
+    setAvisoSaldo(null)
+  }
+
+  function mostrarAvisoSaldo(mensaje: string) {
+    setAvisoSaldo(mensaje)
+    if (avisoSaldoTimeoutRef.current) clearTimeout(avisoSaldoTimeoutRef.current)
+    avisoSaldoTimeoutRef.current = setTimeout(() => setAvisoSaldo(null), DURACION_AVISO_SALDO_MS)
   }
 
   function cerrarFormularios() {
@@ -180,6 +212,8 @@ export function MetaCard({ meta, token, onCambio }: Props) {
     }
   }
 
+  // El boton Eliminar esta siempre habilitado (ver handleClickEliminar): esta funcion
+  // es la que de verdad borra, y solo se llama cuando ya se confirmo que el saldo es 0.
   async function handleEliminar() {
     if (!window.confirm(`Eliminar la meta "${meta.nombre}"?`)) return
 
@@ -190,14 +224,34 @@ export function MetaCard({ meta, token, onCambio }: Props) {
       await eliminarMeta(token, meta.id)
       onCambio()
     } catch (err) {
+      // El backend sigue siendo quien de verdad protege esto (409 si el saldo no es 0,
+      // 503 si no se pudo verificar) -- si por lo que sea el chequeo del frontend de
+      // abajo lo dejo pasar, el mensaje real del backend aparece aca igual.
       setErrorEliminar(err instanceof Error ? err.message : 'Error inesperado al eliminar la meta')
       setEliminando(false)
     }
   }
 
   const saldoConocido = resumen !== null && resumen.calculoDisponible
-  const saldoCero = saldoConocido && resumen!.acumulado === 0
-  const puedeEliminar = saldoConocido && saldoCero && modo === 'ninguno'
+
+  // Boton siempre habilitado: en vez de deshabilitarlo con una explicacion fija
+  // ensuciando la tarjeta, el clic mismo decide -- si el saldo no es 0 (o no se pudo
+  // verificar), no se borra nada, se muestra un aviso transitorio en su lugar.
+  function handleClickEliminar() {
+    if (!saldoConocido) {
+      mostrarAvisoSaldo('No se pudo verificar el saldo todavia, asi que no se puede eliminar.')
+      return
+    }
+
+    if (resumen!.acumulado !== 0) {
+      mostrarAvisoSaldo(
+        `Para eliminarla, primero retira todo el saldo (actual: $${formatearMonto(resumen!.acumulado as number)}).`,
+      )
+      return
+    }
+
+    void handleEliminar()
+  }
 
   return (
     <li className="rounded-[20px] border border-border bg-surface p-4 shadow-sm">
@@ -210,22 +264,19 @@ export function MetaCard({ meta, token, onCambio }: Props) {
         </div>
         <button
           type="button"
-          onClick={handleEliminar}
-          disabled={!puedeEliminar || eliminando}
+          onClick={handleClickEliminar}
+          disabled={eliminando}
           className="text-xs text-danger opacity-75 hover:underline hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:no-underline"
         >
           {eliminando ? 'Eliminando...' : 'Eliminar'}
         </button>
       </div>
 
-      {/* Texto SIEMPRE visible (no solo title/tooltip) explicando por que el boton de
-          arriba esta deshabilitado -- un tooltip no se ve en mobile ni mientras el
-          boton esta disabled en algunos navegadores. */}
-      {!puedeEliminar && modo === 'ninguno' && (
-        <p className="mt-1 text-xs font-medium text-warning">
-          {!saldoConocido
-            ? 'No se pudo verificar el saldo todavia, asi que no se puede eliminar.'
-            : `Para eliminarla, primero retira todo el saldo (actual: $${formatearMonto(resumen!.acumulado as number)}).`}
+      {/* Transitorio (se borra solo a los 5s o al abrir otra accion) -- no es un error,
+          es una guia para el clic que el usuario acaba de hacer. */}
+      {avisoSaldo && (
+        <p className="mt-1 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
+          {avisoSaldo}
         </p>
       )}
 
