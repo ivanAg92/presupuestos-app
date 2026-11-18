@@ -62,12 +62,10 @@ cuánto se acumuló en una meta de ahorro, y para registrar el gasto que genera 
 
 ## Capturas
 
-_Pendientes — se agregan en `docs/capturas/` con estos nombres exactos:_
-
 | | |
 |---|---|
-| ![Login](docs/capturas/login.png)<br/>`docs/capturas/login.png` | ![Presupuestos con uno excedido](docs/capturas/presupuestos-excedido.png)<br/>`docs/capturas/presupuestos-excedido.png` |
-| ![Metas con barra de progreso](docs/capturas/metas-progreso.png)<br/>`docs/capturas/metas-progreso.png` | ![Tema oscuro](docs/capturas/tema-oscuro.png)<br/>`docs/capturas/tema-oscuro.png` |
+| ![Login](docs/capturas/login.jpeg)<br/>`docs/capturas/login.jpeg` | ![Presupuestos con uno excedido](docs/capturas/presupuestos-excedido.jpeg)<br/>`docs/capturas/presupuestos-excedido.jpeg` |
+| ![Metas con barra de progreso](docs/capturas/metas-progreso.jpeg)<br/>`docs/capturas/metas-progreso.jpeg` | ![Tema oscuro](docs/capturas/tema-oscuro.jpeg)<br/>`docs/capturas/tema-oscuro.jpeg` |
 
 ## Cómo correrlo localmente
 
