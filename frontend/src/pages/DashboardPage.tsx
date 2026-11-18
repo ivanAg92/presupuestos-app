@@ -9,6 +9,7 @@ import {
 } from '../api/presupuestosApi'
 import { PresupuestoCard } from '../components/PresupuestoCard'
 import { useFormularioConError } from '../hooks/useFormularioConError'
+import { ultimoDiaDelMes, type FechaPartes, parsearFechaLocal } from '../utils/fecha'
 
 const NOMBRES_MES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -29,9 +30,72 @@ const VALORES_INICIALES = {
   periodicidad: 'MENSUAL' as Periodicidad,
   mes: String(ahora.getMonth() + 1),
   anio: String(ahora.getFullYear()),
-  quincena: '1',
+  // Por defecto, la quincena que contiene HOY (1-15 -> 1ra, 16 en adelante -> 2da) --
+  // no un "1" fijo. Fue justo el default fijo el que causo el bug real: alguien elige
+  // "Quincenal" sin notar que el sub-selector de quincena seguia en su valor por
+  // defecto, y termina con un presupuesto en la mitad del mes equivocada.
+  quincena: ahora.getDate() <= 15 ? '1' : '2',
   fechaInicio: '',
   fechaFin: '',
+}
+
+interface RangoPreview {
+  inicio: FechaPartes
+  fin: FechaPartes
+}
+
+/**
+ * Mismo criterio que CalculadoraPeriodo en el backend, pero del lado del cliente y solo
+ * para mostrar: calcula que rango de fechas se va a guardar con los valores ACTUALES del
+ * formulario, para que el usuario lo vea antes de guardar (ver bug real: un presupuesto
+ * quedo en la quincena equivocada y nadie lo noto hasta mucho despues). Devuelve null si
+ * todavia falta algun dato para poder calcularlo (ej. PERSONALIZADO sin las dos fechas).
+ */
+function calcularRangoPreview(
+  periodicidad: Periodicidad,
+  mes: string,
+  anio: string,
+  quincena: string,
+  fechaInicio: string,
+  fechaFin: string,
+): RangoPreview | null {
+  const mesNum = Number(mes)
+  const anioNum = Number(anio)
+
+  if (periodicidad === 'PERSONALIZADO') {
+    if (!fechaInicio || !fechaFin) return null
+    return { inicio: parsearFechaLocal(fechaInicio), fin: parsearFechaLocal(fechaFin) }
+  }
+
+  if (!mesNum || !anioNum) return null
+
+  if (periodicidad === 'MENSUAL') {
+    return {
+      inicio: { dia: 1, mes: mesNum, anio: anioNum },
+      fin: { dia: ultimoDiaDelMes(anioNum, mesNum), mes: mesNum, anio: anioNum },
+    }
+  }
+
+  // QUINCENAL
+  return quincena === '1'
+    ? { inicio: { dia: 1, mes: mesNum, anio: anioNum }, fin: { dia: 15, mes: mesNum, anio: anioNum } }
+    : {
+        inicio: { dia: 16, mes: mesNum, anio: anioNum },
+        fin: { dia: ultimoDiaDelMes(anioNum, mesNum), mes: mesNum, anio: anioNum },
+      }
+}
+
+function formatearRangoPreview({ inicio, fin }: RangoPreview): string {
+  const mesInicio = NOMBRES_MES[inicio.mes - 1].toLowerCase()
+  const mesFin = NOMBRES_MES[fin.mes - 1].toLowerCase()
+
+  if (inicio.mes === fin.mes && inicio.anio === fin.anio) {
+    return `Este presupuesto cubre del ${inicio.dia} al ${fin.dia} de ${mesFin} de ${fin.anio}.`
+  }
+  if (inicio.anio === fin.anio) {
+    return `Este presupuesto cubre del ${inicio.dia} de ${mesInicio} al ${fin.dia} de ${mesFin} de ${fin.anio}.`
+  }
+  return `Este presupuesto cubre del ${inicio.dia} de ${mesInicio} de ${inicio.anio} al ${fin.dia} de ${mesFin} de ${fin.anio}.`
 }
 
 export function DashboardPage() {
@@ -119,6 +183,11 @@ export function DashboardPage() {
   const { nombreCategoria, montoLimiteMensual, periodicidad, mes, anio, quincena, fechaInicio, fechaFin } =
     form.valores
 
+  // Derivado, no estado: se recalcula en cada render a partir de los valores actuales
+  // del formulario -- nunca puede quedar desincronizado porque no existe una copia
+  // propia que mantener al dia.
+  const rangoPreview = calcularRangoPreview(periodicidad, mes, anio, quincena, fechaInicio, fechaFin)
+
   return (
     <div className="mx-auto max-w-3xl">
       <header className="mb-6">
@@ -196,6 +265,12 @@ export function DashboardPage() {
               <option value="PERSONALIZADO">Personalizado (rango de fechas)</option>
             </select>
           </div>
+
+          {rangoPreview && (
+            <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-accent">
+              {formatearRangoPreview(rangoPreview)}
+            </p>
+          )}
 
           {(periodicidad === 'MENSUAL' || periodicidad === 'QUINCENAL') && (
             <div className="grid grid-cols-2 gap-4">
