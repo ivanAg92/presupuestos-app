@@ -25,3 +25,15 @@ export function parsearFechaLocal(fecha: string): FechaPartes {
 export function capitalizar(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1)
 }
+
+/**
+ * Ultimo dia del mes (1-12) dado. A diferencia de parsearFechaLocal, esta construccion
+ * de Date es segura: usa el constructor NUMERICO (anio, mesIndex, dia), no el parseo de
+ * un string -- ese constructor y sus getters trabajan en hora local de punta a punta,
+ * sin el corrimiento de zona horaria que tiene `new Date("YYYY-MM-DD")`. El truco es
+ * pedir el "dia 0" del mes siguiente (mes, sin restarle 1, porque el indice 0-based del
+ * mes siguiente coincide con el numero 1-based del mes actual).
+ */
+export function ultimoDiaDelMes(anio: number, mes: number): number {
+  return new Date(anio, mes, 0).getDate()
+}

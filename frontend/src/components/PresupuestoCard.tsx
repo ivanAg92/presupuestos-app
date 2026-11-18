@@ -144,8 +144,15 @@ export function PresupuestoCard({ presupuesto, token, onCambio }: Props) {
     <li className="rounded-[20px] border border-border bg-surface p-4 shadow-sm">
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-xs text-ink-muted">{formatearPeriodo(presupuesto)}</p>
-          <p className="mt-1 text-lg font-bold text-ink">{presupuesto.nombreCategoria}</p>
+          {/* El periodo va como badge junto al nombre, no como texto chico aparte: es
+              el dato que mas importa entender de un vistazo (justo lo que no se noto a
+              tiempo en el bug real: un presupuesto en la quincena equivocada). */}
+          <p className="flex flex-wrap items-center gap-2 text-lg font-bold text-ink">
+            {presupuesto.nombreCategoria}
+            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-bold text-accent">
+              {formatearPeriodo(presupuesto)}
+            </span>
+          </p>
         </div>
         <button
           type="button"
