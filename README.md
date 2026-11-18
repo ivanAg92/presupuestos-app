@@ -103,14 +103,28 @@ npm run dev
 
 ## Pruebas
 
-Cada servicio Java tiene sus propias pruebas unitarias con JUnit 5. El proyecto no
-incluye wrapper `mvnw` — se corren con el `mvn` instalado en el sistema:
+Cada servicio Java tiene sus propias pruebas unitarias con JUnit 5, con wrapper Maven
+incluido — no hace falta tener Maven instalado:
 
 ```bash
-cd presupuestos-service && mvn test
-cd transacciones-service && mvn test
-cd usuarios-service && mvn test
+cd presupuestos-service && ./mvnw test
+cd transacciones-service && ./mvnw test
+cd usuarios-service && ./mvnw test
 ```
+
+Las pruebas que cargan el contexto de Spring (`*ApplicationTests`) necesitan una base de
+datos real alcanzable y `JWT_SECRET` resuelto, igual que el servicio en marcha — hace
+falta exportar las variables del `.env` de la raíz antes de correrlas fuera de Docker:
+
+```bash
+set -a && source ../.env && set +a
+```
+
+⚠️ Ojo con `DB_NAME`: `docker-compose.yml` le pasa a cada contenedor su propio nombre de
+base (`PRESUPUESTOS_DB_NAME`/`TRANSACCIONES_DB_NAME` → `DB_NAME`), pero un `source .env`
+simple en la terminal no hace ese remapeo — exportá también `DB_NAME` con el valor
+correcto para el servicio que estés probando (ej.
+`export DB_NAME=$PRESUPUESTOS_DB_NAME`), o el servicio se conecta a la base de otro.
 
 - **`CalculadoraPeriodo`** (`presupuestos-service`, 13 pruebas): cálculo de rangos de
   fechas para las tres periodicidades (mensual, quincenal, personalizado) y detección de
@@ -123,13 +137,9 @@ cd usuarios-service && mvn test
 ## Documentación de la API
 
 Los tres servicios generan su documentación OpenAPI con springdoc (2.6.0), expuesta en
-Swagger UI con los puertos default de `.env.example`:
+Swagger UI con los puertos default de `.env.example` — las tres accesibles sin JWT:
 
-- **usuarios-service:** http://localhost:8080/swagger-ui/index.html — a diferencia de
-  los otros dos, exige un JWT válido para verla (su `SecurityConfig` solo deja pasar sin
-  autenticar `/api/auth/**`; ni `/swagger-ui/**` ni `/v3/api-docs` están en la lista de
-  rutas públicas), así que hay que loguearse primero por otra vía para tener un token y
-  usar el botón "Authorize".
+- **usuarios-service:** http://localhost:8080/swagger-ui/index.html
 - **presupuestos-service:** http://localhost:8081/swagger-ui/index.html
 - **transacciones-service:** http://localhost:8082/swagger-ui/index.html
 
