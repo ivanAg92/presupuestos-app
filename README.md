@@ -60,6 +60,15 @@ cuánto se acumuló en una meta de ahorro, y para registrar el gasto que genera 
 - Separación estricta entre transacciones comunes y las ligadas a una meta: no se puede
   editar/eliminar un aporte o retiro desde la pantalla general de transacciones.
 
+## Capturas
+
+_Pendientes — se agregan en `docs/capturas/` con estos nombres exactos:_
+
+| | |
+|---|---|
+| ![Login](docs/capturas/login.png)<br/>`docs/capturas/login.png` | ![Presupuestos con uno excedido](docs/capturas/presupuestos-excedido.png)<br/>`docs/capturas/presupuestos-excedido.png` |
+| ![Metas con barra de progreso](docs/capturas/metas-progreso.png)<br/>`docs/capturas/metas-progreso.png` | ![Tema oscuro](docs/capturas/tema-oscuro.png)<br/>`docs/capturas/tema-oscuro.png` |
+
 ## Cómo correrlo localmente
 
 Requisitos: Docker, Node 20+, y (si vas a tocar el backend fuera de Docker) Java 17 y
@@ -91,6 +100,38 @@ cd frontend
 npm install
 npm run dev
 ```
+
+## Pruebas
+
+Cada servicio Java tiene sus propias pruebas unitarias con JUnit 5. El proyecto no
+incluye wrapper `mvnw` — se corren con el `mvn` instalado en el sistema:
+
+```bash
+cd presupuestos-service && mvn test
+cd transacciones-service && mvn test
+cd usuarios-service && mvn test
+```
+
+- **`CalculadoraPeriodo`** (`presupuestos-service`, 13 pruebas): cálculo de rangos de
+  fechas para las tres periodicidades (mensual, quincenal, personalizado) y detección de
+  solapamiento entre rangos. Es una clase pura, sin ninguna dependencia de Spring.
+- **`TransaccionesClient`** (`presupuestos-service`, 4 pruebas con
+  `MockRestServiceServer`): la única llamada de *escritura* entre servicios (crear el
+  gasto de un retiro), simulando conexión rechazada, timeout de lectura, una respuesta
+  no-2xx del otro servicio y el caso exitoso — sin levantar `transacciones-service` real.
+
+## Documentación de la API
+
+Los tres servicios generan su documentación OpenAPI con springdoc (2.6.0), expuesta en
+Swagger UI con los puertos default de `.env.example`:
+
+- **usuarios-service:** http://localhost:8080/swagger-ui/index.html — a diferencia de
+  los otros dos, exige un JWT válido para verla (su `SecurityConfig` solo deja pasar sin
+  autenticar `/api/auth/**`; ni `/swagger-ui/**` ni `/v3/api-docs` están en la lista de
+  rutas públicas), así que hay que loguearse primero por otra vía para tener un token y
+  usar el botón "Authorize".
+- **presupuestos-service:** http://localhost:8081/swagger-ui/index.html
+- **transacciones-service:** http://localhost:8082/swagger-ui/index.html
 
 ## Decisiones técnicas destacadas
 
@@ -129,3 +170,19 @@ npm run dev
 - Integrar Graphify (Graphify Labs) para generar un grafo de conocimiento del código
   —servicios, dependencias y llamadas entre ellos— consultable por agentes de IA como
   Claude Code.
+- Nuevo microservicio `portafolio-service`.
+- CI/CD con GitHub Actions: pipeline que corra las pruebas de los 3 servicios en cada
+  push/PR.
+- Circuit Breaker con Resilience4j en la llamada `presupuestos-service →
+  transacciones-service`, para no reintentar ni esperar el timeout completo contra un
+  servicio caído en cada request.
+- Nuevo microservicio `reportes-service`.
+
+## Autor
+
+**Iván Arguello**
+GitHub: [ivanAg92](https://github.com/ivanAg92)
+LinkedIn: _(agregar link)_
+
+Desarrollado con asistencia de IA (Claude Code) como práctica de desarrollo moderno con
+microservicios y cloud.
