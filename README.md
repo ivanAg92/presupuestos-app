@@ -190,7 +190,7 @@ Swagger UI con los puertos default de `.env.example` — las tres accesibles sin
 
 **Iván Arguello**
 GitHub: [ivanAg92](https://github.com/ivanAg92)
-LinkedIn: _(agregar link)_
+LinkedIn: [ivan-arguello-dev](https://www.linkedin.com/in/ivan-arguello-dev)
 
 Desarrollado con asistencia de IA (Claude Code) como práctica de desarrollo moderno con
 microservicios y cloud.
